@@ -1,6 +1,6 @@
 # NovaFX para OBS
 
-**El plugin propio de [NovaFX Pack](https://github.com/TU-USUARIO/NovaFX-Pack).** Agrega un menú **NovaFX** a la barra de OBS con:
+**El plugin propio de [NovaFX Pack](https://github.com/gonzv10/NovaFX-Pack).** Agrega un menú **NovaFX** a la barra de OBS con:
 
 - **Centro NovaFX**: una ventana con todos los plugins del pack, la versión que tienes instalada, la última publicada y un botón para instalar o actualizar los que marques.
 - **Buscar actualizaciones**: revisa GitHub y te dice qué plugins tienen versión nueva. También revisa sola al abrir OBS, como mucho cada 12 horas, y si hay novedades el menú cambia a **NovaFX (2)**.
@@ -48,10 +48,6 @@ xvfb-run ./render-test build_x86_64/novafx.so data zonas.ppm
 ### Archivos compartidos con NovaFX Pack
 
 `data/plugins.json` y `data/scripts/*.ps1` son copias de los del repo NovaFX Pack: el Centro NovaFX los usa para revisar versiones e instalar. Si cambias el pack, vuelve a copiarlos aquí.
-
-## Antes de publicar
-
-Cambia `TU-USUARIO` por tu usuario de GitHub en `src/novafx-menu.cpp` (`NOVAFX_URL`), `data/plugins.json` y este README.
 
 ## Licencia
 

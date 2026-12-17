@@ -29,8 +29,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "centro-novafx.hpp"
 
-/* Cambia esto por tu repositorio cuando lo subas a GitHub. */
-#define NOVAFX_URL "https://github.com/TU-USUARIO/novafx"
+/* Repositorio del proyecto en GitHub. */
+#define NOVAFX_URL "https://github.com/gonzv10/novafx"
 #define HORAS_ENTRE_REVISIONES 12
 
 static QPointer<QMenu> menu_nova;

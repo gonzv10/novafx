@@ -44,7 +44,7 @@
     {
       "id": "novafx",
       "nombre": "NovaFX",
-      "repo": "TU-USUARIO/novafx",
+      "repo": "gonzv10/novafx",
       "categoria": "NovaFX",
       "descripcion": "El plugin propio del pack: menú NovaFX en OBS, Centro NovaFX para instalar y actualizar, y la fuente Zonas seguras de TikTok."
     },

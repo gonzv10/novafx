@@ -56,7 +56,7 @@ int main(int argc, char **argv)
 	c.carpetaScripts = tmp.path();
 	c.obsExe = "obs64.exe";
 	c.version = "1.0.0";
-	c.urlProyecto = "https://github.com/TU-USUARIO/novafx";
+	c.urlProyecto = "https://github.com/gonzv10/novafx";
 	c.puedeInstalar = true;
 
 	CentroNovaFX centro(c);
