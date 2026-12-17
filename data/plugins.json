@@ -1,0 +1,179 @@
+{
+  "nombre": "NovaFX Pack",
+  "version": "1.0.0",
+  "obsMinimo": "30.0.0",
+  "perfiles": {
+    "esencial": {
+      "descripcion": "Lo justo para un directo limpio y bonito: blur, bordes redondeados, sombras, transiciones suaves, clonar fuentes y un visualizador de audio.",
+      "plugins": [
+        "novafx",
+        "move",
+        "source-clone",
+        "composite-blur",
+        "advanced-masks",
+        "stroke-glow-shadow",
+        "shaderfilter",
+        "waveform"
+      ]
+    },
+    "completo": {
+      "descripcion": "Todo el pack, menos el quitafondos con IA (ese es pesado; agrégalo a mano si lo quieres).",
+      "plugins": [
+        "novafx",
+        "move",
+        "transition-table",
+        "source-clone",
+        "composite-blur",
+        "advanced-masks",
+        "stroke-glow-shadow",
+        "shaderfilter",
+        "3d-effect",
+        "retro-effects",
+        "gradient-source",
+        "freeze-filter",
+        "downstream-keyer",
+        "scene-switcher",
+        "source-record",
+        "vertical-canvas",
+        "waveform",
+        "scale-to-sound"
+      ]
+    }
+  },
+  "plugins": [
+    {
+      "id": "novafx",
+      "nombre": "NovaFX",
+      "repo": "TU-USUARIO/novafx",
+      "categoria": "NovaFX",
+      "descripcion": "El plugin propio del pack: menú NovaFX en OBS, Centro NovaFX para instalar y actualizar, y la fuente Zonas seguras de TikTok."
+    },
+    {
+      "id": "move",
+      "nombre": "Move",
+      "repo": "exeldro/obs-move-transition",
+      "categoria": "Transiciones y animación",
+      "descripcion": "Anima posición, tamaño y filtros entre escenas. Uno de los plugins más populares de OBS."
+    },
+    {
+      "id": "transition-table",
+      "nombre": "Transition Table",
+      "repo": "exeldro/obs-transition-table",
+      "categoria": "Transiciones y animación",
+      "descripcion": "Define qué transición usar al pasar de una escena específica a otra."
+    },
+    {
+      "id": "source-clone",
+      "nombre": "Source Clone",
+      "repo": "exeldro/obs-source-clone",
+      "categoria": "Herramientas",
+      "descripcion": "Copia una fuente (juego, cámara) para usarla con filtros distintos, por ejemplo de fondo desenfocado."
+    },
+    {
+      "id": "composite-blur",
+      "nombre": "Composite Blur",
+      "repo": "FiniteSingularity/obs-composite-blur",
+      "categoria": "Efectos visuales",
+      "descripcion": "Desenfoques de calidad: gaussiano, de caja, de movimiento, de lente y blur de lo que hay detrás."
+    },
+    {
+      "id": "advanced-masks",
+      "nombre": "Advanced Masks",
+      "repo": "FiniteSingularity/obs-advanced-masks",
+      "categoria": "Efectos visuales",
+      "descripcion": "Bordes redondeados, círculos, degradados y máscaras con forma para cámaras y paneles."
+    },
+    {
+      "id": "stroke-glow-shadow",
+      "nombre": "Stroke Glow Shadow",
+      "repo": "FiniteSingularity/obs-stroke-glow-shadow",
+      "categoria": "Efectos visuales",
+      "descripcion": "Contornos, brillo (glow) y sombras para cualquier fuente."
+    },
+    {
+      "id": "shaderfilter",
+      "nombre": "Shaderfilter",
+      "repo": "exeldro/obs-shaderfilter",
+      "categoria": "Efectos visuales",
+      "descripcion": "Decenas de efectos por shader: viñeta, aberración cromática, glitch, pixelado, color y más."
+    },
+    {
+      "id": "3d-effect",
+      "nombre": "3D Effect",
+      "repo": "exeldro/obs-3d-effect",
+      "categoria": "Efectos visuales",
+      "descripcion": "Gira fuentes en 3D con perspectiva."
+    },
+    {
+      "id": "retro-effects",
+      "nombre": "Retro Effects",
+      "repo": "FiniteSingularity/obs-retro-effects",
+      "categoria": "Efectos visuales",
+      "descripcion": "Efectos retro: CRT, VHS, scanlines, dithering, NTSC y más."
+    },
+    {
+      "id": "gradient-source",
+      "nombre": "Gradient Source",
+      "repo": "exeldro/obs-gradient-source",
+      "categoria": "Efectos visuales",
+      "descripcion": "Fondos en degradado de varios colores, ideales para escenas minimalistas."
+    },
+    {
+      "id": "freeze-filter",
+      "nombre": "Freeze Filter",
+      "repo": "exeldro/obs-freeze-filter",
+      "categoria": "Efectos visuales",
+      "descripcion": "Congela la imagen de una fuente, útil para repeticiones y transiciones."
+    },
+    {
+      "id": "downstream-keyer",
+      "nombre": "Downstream Keyer",
+      "repo": "exeldro/obs-downstream-keyer",
+      "categoria": "Herramientas",
+      "descripcion": "Capas fijas encima de todas las escenas (logo, alertas) sin repetirlas en cada una."
+    },
+    {
+      "id": "scene-switcher",
+      "nombre": "Advanced Scene Switcher",
+      "repo": "WarmUpTill/SceneSwitcher",
+      "categoria": "Herramientas",
+      "descripcion": "Automatiza OBS: cambia de escena según el juego abierto, la hora, el audio y mucho más."
+    },
+    {
+      "id": "source-record",
+      "nombre": "Source Record",
+      "repo": "exeldro/obs-source-record",
+      "categoria": "Herramientas",
+      "descripcion": "Graba una fuente o escena por separado, por ejemplo solo el juego sin overlays."
+    },
+    {
+      "id": "vertical-canvas",
+      "nombre": "Aitum Vertical",
+      "repo": "Aitum/obs-vertical-canvas",
+      "categoria": "Herramientas",
+      "descripcion": "Segundo lienzo vertical para transmitir a TikTok y a una plataforma horizontal a la vez."
+    },
+    {
+      "id": "waveform",
+      "nombre": "Waveform",
+      "repo": "phandasm/waveform",
+      "categoria": "Audio",
+      "descripcion": "Visualizador de audio en barras o curva que reacciona al micrófono o a la música."
+    },
+    {
+      "id": "scale-to-sound",
+      "nombre": "Scale to Sound",
+      "repo": "dimtpap/obs-scale-to-sound",
+      "categoria": "Audio",
+      "descripcion": "Hace que una imagen (tu avatar, el logo) crezca al ritmo de la voz."
+    },
+    {
+      "id": "background-removal",
+      "nombre": "Background Removal",
+      "repo": "locaal-ai/obs-backgroundremoval",
+      "categoria": "IA",
+      "descripcion": "Quita o desenfoca el fondo de la cámara sin pantalla verde. Es pesado: no viene en ningún perfil.",
+      "pesado": true
+    }
+  ]
+}

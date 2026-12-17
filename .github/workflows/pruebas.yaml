@@ -1,0 +1,15 @@
+name: Pruebas NovaFX
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  zonas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prueba del cálculo de zonas
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Isrc tests/test-zonas.c src/zonas-calculo.c -lm -o test-zonas
+          ./test-zonas
