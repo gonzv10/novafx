@@ -73,6 +73,8 @@ jobs:
 
   macos-build:
     name: Build for macOS 🍏
+    # NovaFX es solo para Windows (y Linux para pruebas): no hace falta esperar a los equipos Mac.
+    if: false
     runs-on: macos-15
     needs: check-event
     defaults:
