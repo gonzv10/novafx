@@ -64,18 +64,28 @@ function Get-NovaRelease {
 
 function Get-NovaAssetScore {
     <# Puntúa un archivo de la release: más alto = mejor candidato para Windows x64. 0 = descartado. #>
-    param([Parameter(Mandatory)][string]$Nombre)
+    param(
+        [Parameter(Mandatory)][string]$Nombre,
+        [int]$ObsMayor = 0
+    )
     $n = $Nombre.ToLowerInvariant()
     if ($n -notmatch '\.zip$') { return 0 }
     if ($n -notmatch 'win') { return 0 }
     if ($n -match 'darwin|macos|linux|ubuntu') { return 0 }
-    if ($n -match 'legacy|portable|pdb|dbgsym|debug|source|src|arm64|x86(?!_64)|32bit|win32') { return 0 }
+    if ($n -match 'legacy|portable|pdb|dbgsym|debug|arm64|x86(?!_64)|32bit|win32') { return 0 }
     $score = 10
     if ($n -match 'x64|x86_64|amd64|64') { $score += 5 }
     if ($n -match 'windows') { $score += 3 }
     if ($n -match 'installer|setup') { $score -= 8 }
     # Background Removal publica variantes CPU/CUDA: la CPU funciona en cualquier PC.
     if ($n -match 'cuda|tensorrt|directml') { $score -= 4 }
+    # Algunos autores publican una versión para un OBS específico (ej. "windows-OBS33.zip").
+    if ($n -match 'obs[-_ ]?(\d{2})') {
+        $paraObs = [int]$Matches[1]
+        if ($ObsMayor -eq 0) { $score -= 2 }               # no sé qué OBS tienes: prefiero el zip general
+        elseif ($ObsMayor -ge $paraObs) { $score += 4 }    # hecho para tu OBS (o uno anterior compatible)
+        else { return 0 }                                  # pide un OBS más nuevo que el tuyo
+    }
     return [Math]::Max($score, 0)
 }
 
@@ -83,7 +93,8 @@ function Select-NovaAsset {
     <# Elige el .zip de Windows de una release. $Patron (regex) del manifiesto tiene prioridad. #>
     param(
         [Parameter(Mandatory)]$Release,
-        [string]$Patron
+        [string]$Patron,
+        [int]$ObsMayor = 0
     )
     $assets = @($Release.assets)
     if ($Patron) {
@@ -91,7 +102,7 @@ function Select-NovaAsset {
         if ($elegido) { return $elegido }
     }
     $candidatos = foreach ($a in $assets) {
-        $s = Get-NovaAssetScore -Nombre $a.name
+        $s = Get-NovaAssetScore -Nombre $a.name -ObsMayor $ObsMayor
         if ($s -gt 0) { [pscustomobject]@{ Asset = $a; Score = $s } }
     }
     $mejor = @($candidatos) | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, @{ Expression = { $_.Asset.name.Length } } | Select-Object -First 1

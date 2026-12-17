@@ -88,6 +88,8 @@ if (-not $ObsPath) {
     }
 }
 $carpetaPluginsNueva = Join-Path $env:ProgramData 'obs-studio/plugins'
+$obsMayor = 0
+if ((Get-Variable -Name versionObs -ErrorAction SilentlyContinue) -and $versionObs) { $obsMayor = $versionObs.Major }
 
 # --- Qué instalar ------------------------------------------------------------------------------
 $registro = Read-NovaRegistro
@@ -171,7 +173,7 @@ try {
                 continue
             }
 
-            $asset = Select-NovaAsset -Release $release -Patron $patron
+            $asset = Select-NovaAsset -Release $release -Patron $patron -ObsMayor $obsMayor
             if (-not $asset) {
                 Write-Nova "La versión $version no trae un .zip para Windows. Descárgalo a mano: https://github.com/$($plugin.repo)/releases" aviso
                 $resultados.Add([pscustomobject]@{ Plugin = $plugin.nombre; Version = $version; Estado = 'Sin zip de Windows' })
