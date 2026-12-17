@@ -52,7 +52,7 @@ QVector<PluginNova> nova::leerManifiesto(const QString &ruta, QString *error)
 			*error = pe.errorString();
 		return lista;
 	}
-	for (const QJsonValue &v : doc.object().value("plugins").toArray()) {
+	for (const QJsonValue v : doc.object().value("plugins").toArray()) {
 		QJsonObject o = v.toObject();
 		PluginNova p;
 		p.id = o.value("id").toString();
@@ -88,7 +88,7 @@ QMap<QString, QString> nova::parsearEstado(const QByteArray &salida, QStringList
 	if (inicio < 0)
 		return res;
 	QJsonArray arr = QJsonDocument::fromJson(datos.mid(inicio)).array();
-	for (const QJsonValue &v : arr) {
+	for (const QJsonValue v : arr) {
 		QJsonObject o = v.toObject();
 		QString id = o.value("id").toString();
 		QString ver = o.value("version").toString();
