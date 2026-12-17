@@ -72,11 +72,15 @@ function Get-NovaAssetScore {
     if ($n -notmatch '\.zip$') { return 0 }
     if ($n -notmatch 'win') { return 0 }
     if ($n -match 'darwin|macos|linux|ubuntu') { return 0 }
-    if ($n -match 'legacy|portable|pdb|dbgsym|debug|arm64|x86(?!_64)|32bit|win32') { return 0 }
+    if ($n -match 'portable|pdb|dbgsym|debug|arm64|x86(?!_64)|32bit|win32') { return 0 }
+    # "legacy" = compilado para OBS anteriores a 32. Solo lo usamos si sabemos que tu OBS es viejo.
+    $esLegacy = $n -match 'legacy'
+    if ($esLegacy -and $ObsMayor -ge 32) { return 0 }
     $score = 10
     if ($n -match 'x64|x86_64|amd64|64') { $score += 5 }
     if ($n -match 'windows') { $score += 3 }
     if ($n -match 'installer|setup') { $score -= 8 }
+    if ($esLegacy) { if ($ObsMayor -gt 0) { $score += 6 } else { $score -= 5 } }
     # Background Removal publica variantes CPU/CUDA: la CPU funciona en cualquier PC.
     if ($n -match 'cuda|tensorrt|directml') { $score -= 4 }
     # Algunos autores publican una versión para un OBS específico (ej. "windows-OBS33.zip").
@@ -151,9 +155,20 @@ function Get-NovaPluginLayout {
         [Parameter(Mandatory)][string]$Carpeta,
         [Parameter(Mandatory)][string]$IdPorDefecto
     )
-    $dlls = @(Get-ChildItem -LiteralPath $Carpeta -Recurse -File -Filter '*.dll' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Directory.Name -eq '64bit' })
-    if ($dlls.Count -eq 0) { return $null }
+    $todas = @(Get-ChildItem -LiteralPath $Carpeta -Recurse -File -Filter '*.dll' -ErrorAction SilentlyContinue)
+    $dlls = @($todas | Where-Object { $_.Directory.Name -eq '64bit' })
+    if ($dlls.Count -eq 0) {
+        # Formato nuevo (OBS 32+): <plugin>\<plugin>.dll y <plugin>\data\ (con manifest.json).
+        # Lo instalamos convertido al formato <plugin>\bin\64bit, que OBS lee desde la versión 30.
+        $suelta = $todas | Where-Object { $_.Directory.Name -ne 'data' -and $_.FullName -notmatch '[\\/]data[\\/]' } |
+            Sort-Object -Property { $_.FullName.Length } | Select-Object -First 1
+        if (-not $suelta) { return $null }
+        $raiz = $suelta.Directory
+        $nombre = if ($raiz.FullName.TrimEnd('\', '/') -eq (Resolve-Path -LiteralPath $Carpeta).Path.TrimEnd('\', '/')) {
+            $IdPorDefecto
+        } else { $raiz.Name }
+        return [pscustomobject]@{ Tipo = 'plana'; Base = $raiz.FullName; Nombre = $nombre }
+    }
 
     foreach ($dll in $dlls) {
         $padre = $dll.Directory.Parent

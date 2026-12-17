@@ -61,3 +61,109 @@ size_t zonas_tiktok_calcular(const struct zonas_config *cfg, float ancho, float 
 	}
 	return n;
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Plantillas de dispositivos                                                                 */
+/* ------------------------------------------------------------------------------------------ */
+
+/* Interfaz de TikTok LIVE en fracción de la pantalla. Aproximada: se calibra con una captura. */
+#define UI_TELEFONO {true, true, true, 0.13f, 0.30f, 0.75f, 0.15f, 0.52f}
+#define UI_TELEFONO_SIN_NOTCH {true, true, true, 0.10f, 0.32f, 0.75f, 0.16f, 0.50f}
+#define UI_TABLET {true, true, true, 0.08f, 0.26f, 0.50f, 0.08f, 0.55f}
+
+static const struct zonas_dispositivo dispositivos[] = {
+	{"android-20-9", "Disp.Android209", 1080.0f, 2400.0f, UI_TELEFONO},
+	{"android-19-5-9", "Disp.Android1959", 1080.0f, 2340.0f, UI_TELEFONO},
+	{"iphone-12", "Disp.iPhone12", 1170.0f, 2532.0f, UI_TELEFONO},
+	{"iphone-14pro", "Disp.iPhone14Pro", 1179.0f, 2556.0f, UI_TELEFONO},
+	{"iphone-17", "Disp.iPhone17", 1206.0f, 2622.0f, UI_TELEFONO},
+	{"iphone-promax", "Disp.iPhoneProMax", 1290.0f, 2796.0f, UI_TELEFONO},
+	{"iphone-se", "Disp.iPhoneSE", 750.0f, 1334.0f, UI_TELEFONO_SIN_NOTCH},
+	{"ipad", "Disp.iPad", 1640.0f, 2360.0f, UI_TABLET},
+	{"tablet-android", "Disp.TabletAndroid", 1600.0f, 2560.0f, UI_TABLET},
+};
+
+size_t zonas_dispositivos_cantidad(void)
+{
+	return sizeof(dispositivos) / sizeof(dispositivos[0]);
+}
+
+const struct zonas_dispositivo *zonas_dispositivo(size_t indice)
+{
+	return indice < zonas_dispositivos_cantidad() ? &dispositivos[indice] : NULL;
+}
+
+const struct zonas_dispositivo *zonas_dispositivo_por_id(const char *id)
+{
+	if (!id)
+		return NULL;
+	for (size_t i = 0; i < zonas_dispositivos_cantidad(); i++) {
+		const char *a = dispositivos[i].id;
+		const char *b = id;
+		while (*a && *a == *b) {
+			a++;
+			b++;
+		}
+		if (*a == '\0' && *b == '\0')
+			return &dispositivos[i];
+	}
+	return NULL;
+}
+
+/* Pasa un rectángulo de la pantalla (fracciones) al lienzo (píxeles) y lo recorta a lo visible. */
+static bool pantalla_a_lienzo(struct zona_rect r, float vx0, float vw, float ancho, float alto, struct zona_rect *dst)
+{
+	float x0 = (r.x - vx0) / vw * ancho;
+	float x1 = (r.x + r.w - vx0) / vw * ancho;
+	if (x0 < 0.0f)
+		x0 = 0.0f;
+	if (x1 > ancho)
+		x1 = ancho;
+	float y0 = r.y * alto;
+	float y1 = (r.y + r.h) * alto;
+	if (x1 <= x0 || y1 <= y0)
+		return false;
+	*dst = (struct zona_rect){x0, y0, x1 - x0, y1 - y0};
+	return true;
+}
+
+size_t zonas_dispositivo_calcular(const struct zonas_dispositivo *d, float ancho, float alto, struct zona_rect *out,
+				  size_t max_out, struct zona_rect *recortes, size_t *n_recortes,
+				  struct zona_rect *libre)
+{
+	if (n_recortes)
+		*n_recortes = 0;
+	if (!d || ancho <= 0.0f || alto <= 0.0f || d->pantalla_ancho <= 0.0f || d->pantalla_alto <= 0.0f)
+		return 0;
+
+	/* El video llena el alto de la pantalla. vw = ancho del video en anchos de pantalla. */
+	const float aspecto_lienzo = ancho / alto;
+	const float aspecto_pantalla = d->pantalla_ancho / d->pantalla_alto;
+	const float vw = aspecto_lienzo / aspecto_pantalla;
+	const float vx0 = (1.0f - vw) * 0.5f;
+
+	/* Zonas en coordenadas de pantalla (pantalla de 1 x 1). */
+	struct zona_rect en_pantalla[3];
+	struct zona_rect libre_pantalla;
+	size_t n = zonas_tiktok_calcular(&d->ui, 1.0f, 1.0f, en_pantalla, 3, &libre_pantalla);
+
+	size_t escritas = 0;
+	for (size_t i = 0; i < n && escritas < max_out; i++) {
+		if (pantalla_a_lienzo(en_pantalla[i], vx0, vw, ancho, alto, &out[escritas]))
+			escritas++;
+	}
+
+	/* Pantalla más angosta que el lienzo: los costados no se ven (ignoramos cortes de menos de 2 px). */
+	const float corte = vw > 1.0f ? ancho * (vw - 1.0f) / (2.0f * vw) : 0.0f;
+	if (recortes && n_recortes && corte >= 2.0f) {
+		recortes[0] = (struct zona_rect){0.0f, 0.0f, corte, alto};
+		recortes[1] = (struct zona_rect){ancho - corte, 0.0f, corte, alto};
+		*n_recortes = 2;
+	}
+
+	if (libre) {
+		if (!pantalla_a_lienzo(libre_pantalla, vx0, vw, ancho, alto, libre))
+			*libre = (struct zona_rect){0.0f, 0.0f, 0.0f, 0.0f};
+	}
+	return escritas;
+}

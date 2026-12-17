@@ -4,7 +4,7 @@
  *
  * Linux con X11 (sirve Xvfb):
  *   cc -std=gnu11 -I/usr/include/obs tests/render-test.c -lobs -lX11 -o render-test
- *   xvfb-run ./render-test build_x86_64/novafx-zonas-tiktok.so data salida.ppm [ocultar]
+ *   xvfb-run ./render-test build_x86_64/novafx.so data salida.ppm [plantilla=iphone-12 | sin_libre]
  */
 #include <obs.h>
 #include <obs-module.h>
@@ -19,7 +19,7 @@
 int main(int argc, char **argv)
 {
 	if (argc < 4) {
-		fprintf(stderr, "uso: %s plugin.so carpeta_data salida.ppm [simular_en_vivo]\n", argv[0]);
+		fprintf(stderr, "uso: %s plugin.so carpeta_data salida.ppm [plantilla=ID | sin_libre]\n", argv[0]);
 		return 2;
 	}
 	Display *dpy = XOpenDisplay(NULL);
@@ -58,6 +58,8 @@ int main(int argc, char **argv)
 	obs_data_t *settings = obs_data_create();
 	if (argc > 4 && strcmp(argv[4], "sin_libre") == 0)
 		obs_data_set_bool(settings, "mostrar_libre", false);
+	if (argc > 4 && strncmp(argv[4], "plantilla=", 10) == 0)
+		obs_data_set_string(settings, "plantilla", argv[4] + 10);
 	obs_source_t *src = obs_source_create("novafx_zonas_tiktok", "zonas", settings, NULL);
 	obs_data_release(settings);
 	if (!src) {

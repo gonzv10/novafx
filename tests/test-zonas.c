@@ -18,9 +18,11 @@ static void igual(float esperado, float real, const char *nombre)
 	}
 }
 
+/* Se tocan si se superponen más de medio píxel (los bordes compartidos no cuentan). */
 static int se_tocan(struct zona_rect a, struct zona_rect b)
 {
-	return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	const float t = 0.5f;
+	return a.x + t < b.x + b.w && b.x + t < a.x + a.w && a.y + t < b.y + b.h && b.y + t < a.y + a.h;
 }
 
 static struct zonas_config por_defecto(void)
@@ -78,6 +80,58 @@ int main(void)
 	c = por_defecto();
 	n = zonas_tiktok_calcular(&c, W, H, z, 1, NULL);
 	igual(1, (float)n, "no escribe más rectángulos de los pedidos");
+
+	printf("Plantilla iPhone 12 en lienzo 1080x1920\n");
+	{
+		const struct zonas_dispositivo *d = zonas_dispositivo_por_id("iphone-12");
+		struct zona_rect rec[2];
+		size_t nr = 0;
+		n = zonas_dispositivo_calcular(d, W, H, z, 3, rec, &nr, &libre);
+		igual(1, d != NULL, "existe la plantilla iphone-12");
+		igual(3, (float)n, "tres zonas tapadas");
+		igual(2, (float)nr, "recorta los dos costados (pantalla más angosta que 9:16)");
+		/* 1170x2532 vs 1080x1920: se pierden ~96 px por lado */
+		igual(1, rec[0].w > 90.0f && rec[0].w < 100.0f, "recorte de ~96 px a cada lado");
+		igual(W, rec[1].x + rec[1].w, "el recorte derecho llega al borde");
+		int fuera = 0;
+		for (size_t i = 0; i < n; i++)
+			fuera |= z[i].x < 0.0f || z[i].x + z[i].w > W + 0.01f;
+		igual(0, (float)fuera, "las zonas quedan dentro del lienzo");
+		igual(1, libre.x >= rec[0].w - 0.01f && libre.x + libre.w <= W - rec[1].w + 0.01f,
+		      "la zona libre queda dentro de lo que se ve");
+	}
+
+	printf("Plantilla iPad\n");
+	{
+		const struct zonas_dispositivo *d = zonas_dispositivo_por_id("ipad");
+		struct zona_rect rec[2];
+		size_t nr = 9;
+		n = zonas_dispositivo_calcular(d, W, H, z, 3, rec, &nr, &libre);
+		igual(0, (float)nr, "en tablet no se recorta nada (sobra pantalla a los lados)");
+		igual(2, (float)n, "los botones caen fuera del video: solo 2 zonas tocan el lienzo");
+	}
+
+	printf("Todas las plantillas\n");
+	{
+		int mal = 0;
+		for (size_t k = 0; k < zonas_dispositivos_cantidad(); k++) {
+			const struct zonas_dispositivo *d = zonas_dispositivo(k);
+			struct zona_rect rec[2];
+			size_t nr = 0;
+			n = zonas_dispositivo_calcular(d, W, H, z, 3, rec, &nr, &libre);
+			if (libre.w <= 0.0f || libre.h <= 0.0f)
+				mal++;
+			for (size_t i = 0; i < n; i++)
+				if (se_tocan(libre, z[i]) || z[i].x < -0.01f || z[i].x + z[i].w > W + 0.01f)
+					mal++;
+			for (size_t i = 0; i < nr; i++)
+				if (se_tocan(libre, rec[i]))
+					mal++;
+		}
+		igual(0, (float)mal, "zona libre válida y sin tocar zonas ni recortes en todas");
+		igual(1, zonas_dispositivo_por_id("personalizado") == NULL, "personalizado no es plantilla");
+		igual(1, zonas_dispositivo_por_id(NULL) == NULL, "id nulo no rompe");
+	}
 
 	printf("\n%s\n", fallos ? "Hay pruebas que fallaron" : "Todas las pruebas pasaron");
 	return fallos ? 1 : 0;

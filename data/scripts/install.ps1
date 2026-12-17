@@ -65,6 +65,17 @@ if (-not $SoloSimular -and -not (Test-NovaAdmin)) {
     return
 }
 
+# Guarda todo lo que pasa en un log, para poder revisar cualquier error después.
+$log = $null
+if (-not $SoloSimular) {
+    try {
+        $dirLog = Join-Path $env:ProgramData 'NovaFX'
+        if (-not (Test-Path -LiteralPath $dirLog)) { New-Item -ItemType Directory -Path $dirLog -Force | Out-Null }
+        $log = Join-Path $dirLog 'instalador.log'
+        Start-Transcript -LiteralPath $log -Force | Out-Null
+    } catch { $log = $null }
+}
+
 Write-Host ''
 Write-Nova "=== $($manifest.nombre) v$($manifest.version) ===" titulo
 Write-Nova 'Plugins gratis de la comunidad, descargados desde sus autores.' info
@@ -202,9 +213,25 @@ try {
 
             $archivos = New-Object System.Collections.Generic.List[string]
             $dllNombres = @(Get-ChildItem -LiteralPath $layout.Base -Recurse -File -Filter '*.dll' |
-                Where-Object { $_.Directory.Name -eq '64bit' } | ForEach-Object { $_.Name })
+                Where-Object { $_.Directory.Name -eq '64bit' -or $layout.Tipo -eq 'plana' } | ForEach-Object { $_.Name })
 
-            if ($layout.Tipo -eq 'carpeta') {
+            if ($layout.Tipo -eq 'plana') {
+                $destino = Join-Path $carpetaPluginsNueva $layout.Nombre
+                $bin = Join-Path $destino 'bin/64bit'
+                foreach ($item in Get-ChildItem -LiteralPath $layout.Base) {
+                    if ($item.PSIsContainer -and $item.Name -eq 'data') {
+                        foreach ($f in (Copy-NovaTree -Origen $item.FullName -Destino (Join-Path $destino 'data'))) { $archivos.Add($f) }
+                    } elseif ($item.PSIsContainer) {
+                        foreach ($f in (Copy-NovaTree -Origen $item.FullName -Destino (Join-Path $destino $item.Name))) { $archivos.Add($f) }
+                    } else {
+                        if (-not (Test-Path -LiteralPath $bin)) { New-Item -ItemType Directory -Path $bin -Force | Out-Null }
+                        $final = Join-Path $bin $item.Name
+                        Copy-Item -LiteralPath $item.FullName -Destination $final -Force
+                        $archivos.Add($final)
+                    }
+                }
+                Write-Nova "Instalado en $destino" ok
+            } elseif ($layout.Tipo -eq 'carpeta') {
                 $destino = Join-Path $carpetaPluginsNueva $layout.Nombre
                 foreach ($f in (Copy-NovaTree -Origen $layout.Base -Destino $destino)) { $archivos.Add($f) }
                 foreach ($dll in $dllNombres) {
@@ -237,6 +264,7 @@ try {
             $resultados.Add([pscustomobject]@{ Plugin = $plugin.nombre; Version = $version; Estado = $estado })
         } catch {
             Write-Nova $_.Exception.Message error
+            Write-Nova ("Detalle: " + ($_.InvocationInfo.PositionMessage -replace '\s+', ' ')) info
             $resultados.Add([pscustomobject]@{ Plugin = $plugin.nombre; Version = '-'; Estado = 'Error' })
         }
     }
@@ -252,5 +280,9 @@ if ($errores -gt 0) {
     Write-Nova "$errores plugin(s) fallaron. Puedes volver a ejecutar el instalador para reintentarlos." aviso
 } elseif (-not $SoloSimular) {
     Write-Nova 'Listo. Abre OBS y busca los efectos nuevos en Filtros, Fuentes y Transiciones.' ok
+}
+if ($log) {
+    Write-Nova "Registro completo guardado en $log" info
+    try { Stop-Transcript | Out-Null } catch { }
 }
 if ($PausaAlFinal) { Read-Host '   Presiona Enter para cerrar' | Out-Null }

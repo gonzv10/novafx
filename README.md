@@ -4,7 +4,7 @@
 
 - **Centro NovaFX**: una ventana con todos los plugins del pack, la versión que tienes instalada, la última publicada y un botón para instalar o actualizar los que marques.
 - **Buscar actualizaciones**: revisa GitHub y te dice qué plugins tienen versión nueva. También revisa sola al abrir OBS, como mucho cada 12 horas, y si hay novedades el menú cambia a **NovaFX (2)**.
-- **Zonas seguras de TikTok**: una fuente que marca en rojo lo que tapa la interfaz de TikTok LIVE (nombre y espectadores arriba, comentarios abajo, botones a la derecha) y en verde la zona libre. Se oculta sola mientras transmites, grabas o usas la cámara virtual, así nunca aparece en tu directo.
+- **Zonas seguras de TikTok**: una fuente con plantillas por dispositivo (Android 20:9 y 19,5:9, iPhone 12 a 17, Pro Max, SE, iPad y tablets Android) que marca en rojo lo que tapa la interfaz de TikTok LIVE (nombre y espectadores arriba, comentarios abajo, botones a la derecha) y en verde la zona libre. En los celulares más angostos que tu live también oscurece los costados que esa pantalla recorta. Se oculta sola mientras transmites, grabas o usas la cámara virtual, así nunca aparece en tu directo.
 
 ## Instalación
 
@@ -17,7 +17,7 @@ A mano: descarga `novafx-…-windows-x64.zip` desde [Releases](../../releases) y
 1. Configura OBS con lienzo vertical (Ajustes → Video → 1080x1920).
 2. Menú **NovaFX → Agregar zonas seguras de TikTok**. La fuente queda arriba de todo y bloqueada.
 3. Acomoda tu cámara, el juego y las alertas dentro de la zona verde.
-4. Para ajustar las medidas, haz doble clic en la fuente. Las que trae de fábrica son aproximadas: compáralas con una captura de un live desde tu celular.
+4. Haz doble clic en la fuente y elige en **Ver como en** el celular de tu público. Las medidas son aproximadas: si quieres afinarlas, elige **Personalizado** y compáralas con una captura de un live desde tu celular.
 
 Para instalar o actualizar desde el **Centro NovaFX**, OBS se cierra un momento: NovaFX pide permiso de administrador, instala y vuelve a abrir OBS. Tus escenas no se pierden.
 

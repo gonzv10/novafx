@@ -43,6 +43,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #define DEF_OPACIDAD 40
 #define DEF_COLOR 0xFF3B30FF /* ABGR: rojo #FF3B30 opaco */
 #define COLOR_LIBRE 0xFF59C734 /* ABGR: verde #34C759 opaco */
+#define COLOR_RECORTE 0xFF1E1E1E /* ABGR: casi negro, para lo que el celular recorta */
+#define DEF_PLANTILLA "android-20-9"
+#define PERSONALIZADO "personalizado"
 
 struct zonas_tiktok {
 	obs_source_t *source;
@@ -54,6 +57,8 @@ struct zonas_tiktok {
 	bool zona_comentarios;
 	bool zona_botones;
 	bool mostrar_libre;
+	bool mostrar_recortes;
+	const struct zonas_dispositivo *dispositivo; /* NULL = medidas personalizadas */
 
 	float arriba_alto;       /* 0..1 */
 	float comentarios_alto;  /* 0..1 */
@@ -83,6 +88,8 @@ static void zonas_update(void *data, obs_data_t *settings)
 	z->zona_comentarios = obs_data_get_bool(settings, "zona_comentarios");
 	z->zona_botones = obs_data_get_bool(settings, "zona_botones");
 	z->mostrar_libre = obs_data_get_bool(settings, "mostrar_libre");
+	z->mostrar_recortes = obs_data_get_bool(settings, "mostrar_recortes");
+	z->dispositivo = zonas_dispositivo_por_id(obs_data_get_string(settings, "plantilla"));
 	z->arriba_alto = (float)obs_data_get_int(settings, "arriba_alto") / 100.0f;
 	z->comentarios_alto = (float)obs_data_get_int(settings, "comentarios_alto") / 100.0f;
 	z->comentarios_ancho = (float)obs_data_get_int(settings, "comentarios_ancho") / 100.0f;
@@ -112,6 +119,8 @@ static void zonas_defaults(obs_data_t *settings)
 	obs_data_set_default_bool(settings, "zona_comentarios", true);
 	obs_data_set_default_bool(settings, "zona_botones", true);
 	obs_data_set_default_bool(settings, "mostrar_libre", true);
+	obs_data_set_default_bool(settings, "mostrar_recortes", true);
+	obs_data_set_default_string(settings, "plantilla", DEF_PLANTILLA);
 	obs_data_set_default_int(settings, "arriba_alto", DEF_ARRIBA_ALTO);
 	obs_data_set_default_int(settings, "comentarios_alto", DEF_COMENTARIOS_ALTO);
 	obs_data_set_default_int(settings, "comentarios_ancho", DEF_COMENTARIOS_ANCHO);
@@ -137,10 +146,33 @@ static bool restaurar_medidas(obs_properties_t *props, obs_property_t *property,
 	return true; /* refresca la ventana de propiedades */
 }
 
+static bool plantilla_cambiada(obs_properties_t *props, obs_property_t *property, obs_data_t *settings)
+{
+	UNUSED_PARAMETER(property);
+	const bool personalizado = zonas_dispositivo_por_id(obs_data_get_string(settings, "plantilla")) == NULL;
+	const char *grupos[] = {"zona_arriba", "zona_comentarios", "zona_botones", "restaurar"};
+	for (size_t i = 0; i < sizeof(grupos) / sizeof(grupos[0]); i++)
+		obs_property_set_visible(obs_properties_get(props, grupos[i]), personalizado);
+	obs_property_set_visible(obs_properties_get(props, "mostrar_recortes"), !personalizado);
+	return true;
+}
+
 static obs_properties_t *zonas_properties(void *data)
 {
 	obs_properties_t *props = obs_properties_create();
 	obs_property_t *p;
+
+	p = obs_properties_add_list(props, "plantilla", obs_module_text("Plantilla"), OBS_COMBO_TYPE_LIST,
+				    OBS_COMBO_FORMAT_STRING);
+	for (size_t i = 0; i < zonas_dispositivos_cantidad(); i++) {
+		const struct zonas_dispositivo *d = zonas_dispositivo(i);
+		obs_property_list_add_string(p, obs_module_text(d->texto), d->id);
+	}
+	obs_property_list_add_string(p, obs_module_text("Personalizado"), PERSONALIZADO);
+	obs_property_set_long_description(p, obs_module_text("Plantilla.Ayuda"));
+	obs_property_set_modified_callback(p, plantilla_cambiada);
+
+	obs_properties_add_bool(props, "mostrar_recortes", obs_module_text("MostrarRecortes"));
 
 	p = obs_properties_add_bool(props, "ocultar_en_vivo", obs_module_text("OcultarEnVivo"));
 	obs_property_set_long_description(p, obs_module_text("OcultarEnVivo.Ayuda"));
@@ -245,7 +277,13 @@ static void zonas_render(void *data, gs_effect_t *effect)
 	};
 	struct zona_rect zonas[3];
 	struct zona_rect libre;
-	size_t n = zonas_tiktok_calcular(&cfg, ancho, alto, zonas, 3, &libre);
+	struct zona_rect recortes[2];
+	size_t n_recortes = 0;
+	size_t n = z->dispositivo ? zonas_dispositivo_calcular(z->dispositivo, ancho, alto, zonas, 3, recortes,
+							       &n_recortes, &libre)
+				  : zonas_tiktok_calcular(&cfg, ancho, alto, zonas, 3, &libre);
+	if (!z->mostrar_recortes)
+		n_recortes = 0;
 
 	const bool linear = gs_get_linear_srgb();
 	const bool srgb_previo = gs_framebuffer_srgb_enabled();
@@ -260,6 +298,17 @@ static void zonas_render(void *data, gs_effect_t *effect)
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
 
 	struct vec4 c;
+	if (n_recortes > 0) {
+		color_a_vec4(&c, COLOR_RECORTE, 0.8f, linear);
+		gs_effect_set_vec4(param_color, &c);
+		gs_technique_begin(tech);
+		gs_technique_begin_pass(tech, 0);
+		for (size_t i = 0; i < n_recortes; i++)
+			dibujar_rect(recortes[i].x, recortes[i].y, recortes[i].w, recortes[i].h);
+		gs_technique_end_pass(tech);
+		gs_technique_end(tech);
+	}
+
 	color_a_vec4(&c, z->color, z->opacidad, linear);
 	gs_effect_set_vec4(param_color, &c);
 	gs_technique_begin(tech);
