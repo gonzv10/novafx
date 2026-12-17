@@ -139,7 +139,6 @@ static bool restaurar_medidas(obs_properties_t *props, obs_property_t *property,
 
 static obs_properties_t *zonas_properties(void *data)
 {
-	UNUSED_PARAMETER(data);
 	obs_properties_t *props = obs_properties_create();
 	obs_property_t *p;
 
@@ -171,7 +170,7 @@ static obs_properties_t *zonas_properties(void *data)
 	p = obs_properties_add_int_slider(props, "opacidad", obs_module_text("Opacidad"), 5, 100, 1);
 	obs_property_int_set_suffix(p, " %");
 
-	obs_properties_add_button(props, "restaurar", obs_module_text("Restaurar"), restaurar_medidas);
+	obs_properties_add_button2(props, "restaurar", obs_module_text("Restaurar"), restaurar_medidas, data);
 	obs_properties_add_text(props, "nota", obs_module_text("Nota"), OBS_TEXT_INFO);
 	return props;
 }
