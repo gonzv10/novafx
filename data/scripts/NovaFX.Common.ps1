@@ -108,6 +108,8 @@ function Get-NovaRelease {
         [Parameter(Mandatory)][string]$Repo,
         [string]$Tag
     )
+    # NOVAFX_SOLO_WEB: solo las páginas web, sin respaldo (lo usan las pruebas en GitHub Actions).
+    if ($env:NOVAFX_SOLO_WEB) { return Get-NovaReleaseWeb -Repo $Repo -Tag $Tag }
     # Con GITHUB_TOKEN (GitHub Actions) la API es confiable y no tiene problema de límite.
     if (-not $env:GITHUB_TOKEN -and -not $env:NOVAFX_SOLO_API) {
         try {
