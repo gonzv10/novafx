@@ -13,6 +13,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include <QVector>
 
 class QCheckBox;
+class QEvent;
 class QFrame;
 class QGridLayout;
 class QLabel;
@@ -72,8 +73,13 @@ public:
 signals:
 	void actualizacionesEncontradas(int cantidad);
 
+protected:
+	void changeEvent(QEvent *e) override;
+
 private:
 	QWidget *crearTarjeta(const PluginNova &p);
+	void aplicarTema();
+	bool aplicandoTema = false;
 
 	Config cfg;
 	QVector<PluginNova> plugins;

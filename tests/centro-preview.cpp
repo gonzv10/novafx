@@ -38,6 +38,17 @@ int main(int argc, char **argv)
 	pal.setColor(QPalette::Midlight, QColor(0x4a, 0x4f, 0x5c));
 	pal.setColor(QPalette::Mid, QColor(0x3a, 0x3e, 0x48));
 	pal.setColor(QPalette::Dark, QColor(0x10, 0x11, 0x14));
+	/* Igual que OBS 33 en Windows: AlternateBase casi blanco aunque el tema sea oscuro. */
+	pal.setColor(QPalette::AlternateBase, QColor(0xf2, 0xf2, 0xf2));
+	const bool claro = argc > 3 && QString(argv[3]) == "claro";
+	if (claro) {
+		pal.setColor(QPalette::Window, QColor(0xf3, 0xf4, 0xf6));
+		pal.setColor(QPalette::WindowText, QColor(0x1f, 0x23, 0x2b));
+		pal.setColor(QPalette::Base, Qt::white);
+		pal.setColor(QPalette::Text, QColor(0x1f, 0x23, 0x2b));
+		pal.setColor(QPalette::Button, QColor(0xe4, 0xe6, 0xea));
+		pal.setColor(QPalette::ButtonText, QColor(0x1f, 0x23, 0x2b));
+	}
 	app.setPalette(pal);
 	app.setStyleSheet("QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #6a7080; "
 			  "border-radius: 3px; background: #16181d; } "
@@ -76,7 +87,8 @@ int main(int argc, char **argv)
 	auto foto = [&](const char *nombre) {
 		app.processEvents();
 		app.processEvents();
-		centro.grab().save(QDir(salida).filePath(QString("centro-%1.png").arg(nombre)));
+		centro.grab().save(
+			QDir(salida).filePath(QString("centro-%1%2.png").arg(nombre, claro ? "-claro" : "")));
 	};
 	foto("tarjetas");
 	centro.findChild<QCheckBox *>()->setChecked(true);

@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFrame>
@@ -173,18 +174,7 @@ CentroNovaFX::CentroNovaFX(const Config &config, QWidget *parent) : QDialog(pare
 	setWindowTitle(QStringLiteral("Centro NovaFX"));
 	setMinimumSize(900, 560);
 	resize(1000, 680);
-	/* Colores tomados del tema de OBS (palette), así combina con claro y oscuro. */
-	setStyleSheet(QStringLiteral(
-		"QFrame#tarjetaNova { border: 1px solid palette(mid); border-radius: 10px;"
-		"  background: palette(alternate-base); }"
-		"QFrame#tarjetaNova[instalado=\"false\"] { background: transparent; }"
-		"QLabel#nombreNova { font-size: 15px; font-weight: 600; }"
-		"QLabel#categoriaNova, QLabel#dondeNova { color: palette(placeholder-text); }"
-		"QLabel#estadoNova { border-radius: 8px; padding: 2px 8px; font-size: 11px; }"
-		"QLabel#estadoNova[estado=\"instalado\"] { background: rgba(52, 199, 89, 0.18); color: #34C759; }"
-		"QLabel#estadoNova[estado=\"nuevo\"] { background: rgba(255, 179, 64, 0.20); color: #FFB340; }"
-		"QLabel#estadoNova[estado=\"no\"] { background: rgba(128, 128, 128, 0.18); }"
-		"QFrame#avisoNova { border: 1px solid #FFB340; border-radius: 8px; background: rgba(255, 179, 64, 0.10); }"));
+	aplicarTema();
 
 	auto *raiz = new QVBoxLayout(this);
 	raiz->setContentsMargins(18, 16, 18, 14);
@@ -263,6 +253,65 @@ CentroNovaFX::CentroNovaFX(const Config &config, QWidget *parent) : QDialog(pare
 	recargar();
 	if (plugins.isEmpty())
 		resumen->setText(QStringLiteral("No pude leer la lista de plugins: %1").arg(error));
+}
+
+static QString hex(const QColor &c)
+{
+	return c.name(QColor::HexArgb);
+}
+
+/* Mezcla dos colores: t = 0 devuelve a, t = 1 devuelve b. */
+static QColor mezcla(const QColor &a, const QColor &b, double t)
+{
+	return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+				a.blueF() + (b.blueF() - a.blueF()) * t);
+}
+
+void CentroNovaFX::aplicarTema()
+{
+	/* Los colores salen del tema que tenga OBS en este momento (oscuro, claro o personalizado):
+	 * fondo de la ventana y color del texto. Las tarjetas son un poco más claras (tema oscuro)
+	 * o más oscuras (tema claro) que el fondo. */
+	if (aplicandoTema)
+		return;
+	aplicandoTema = true;
+	const QPalette pal = palette();
+	const QColor fondo = pal.color(QPalette::Window);
+	const QColor texto = pal.color(QPalette::WindowText);
+	const bool oscuro = fondo.lightnessF() < 0.5;
+	const QColor tarjeta = oscuro ? mezcla(fondo, Qt::white, 0.06) : mezcla(fondo, Qt::black, 0.04);
+	const QColor tarjetaVacia = oscuro ? mezcla(fondo, Qt::white, 0.02) : fondo;
+	const QColor borde = oscuro ? mezcla(fondo, Qt::white, 0.16) : mezcla(fondo, Qt::black, 0.15);
+	const QColor suave = mezcla(texto, fondo, 0.38);
+	const QColor verde = oscuro ? QColor(0x34, 0xC7, 0x59) : QColor(0x1E, 0x8E, 0x3E);
+	const QColor ambar = oscuro ? QColor(0xFF, 0xB3, 0x40) : QColor(0xB3, 0x6B, 0x00);
+
+	setStyleSheet(
+		QStringLiteral(
+			"QFrame#tarjetaNova { border: 1px solid %1; border-radius: 10px; background: %2; }"
+			"QFrame#tarjetaNova[instalado=\"false\"] { background: %3; }"
+			"QFrame#tarjetaNova QLabel { color: %4; background: transparent; }"
+			"QLabel#nombreNova { font-size: 15px; font-weight: 600; }"
+			"QFrame#tarjetaNova QLabel#categoriaNova, QFrame#tarjetaNova QLabel#dondeNova,"
+			"  QLabel#dondeNova { color: %5; }"
+			"QLabel#estadoNova { border-radius: 8px; padding: 2px 8px; font-size: 11px; }"
+			"QFrame#tarjetaNova QLabel#estadoNova[estado=\"instalado\"] { background: %6; color: %7; }"
+			"QFrame#tarjetaNova QLabel#estadoNova[estado=\"nuevo\"] { background: %8; color: %9; }"
+			"QFrame#tarjetaNova QLabel#estadoNova[estado=\"no\"] { background: %10; color: %5; }"
+			"QFrame#avisoNova { border: 1px solid %9; border-radius: 8px; background: %8; }")
+			.arg(hex(borde), hex(tarjeta), hex(tarjetaVacia), hex(texto), hex(suave),
+			     hex(QColor(verde.red(), verde.green(), verde.blue(), 45)), hex(verde),
+			     hex(QColor(ambar.red(), ambar.green(), ambar.blue(), 45)), hex(ambar),
+			     hex(QColor(suave.red(), suave.green(), suave.blue(), 40))));
+	aplicandoTema = false;
+}
+
+void CentroNovaFX::changeEvent(QEvent *e)
+{
+	/* Si cambias el tema de OBS con la ventana abierta, se vuelve a pintar con los colores nuevos. */
+	if (e->type() == QEvent::PaletteChange || e->type() == QEvent::ApplicationPaletteChange)
+		aplicarTema();
+	QDialog::changeEvent(e);
 }
 
 QWidget *CentroNovaFX::crearTarjeta(const PluginNova &p)
