@@ -2,8 +2,8 @@
 
 **El plugin propio de [NovaFX Pack](https://github.com/gonzv10/NovaFX-Pack).** Agrega un menú **NovaFX** a la barra de OBS con:
 
-- **Centro NovaFX**: una ventana con todos los plugins del pack, la versión que tienes instalada, la última publicada y un botón para instalar o actualizar los que marques.
-- **Buscar actualizaciones**: revisa GitHub y te dice qué plugins tienen versión nueva. También revisa sola al abrir OBS, como mucho cada 12 horas, y si hay novedades el menú cambia a **NovaFX (2)**.
+- **Mis plugins (Centro NovaFX)**: tus plugins en tarjetas, con para qué sirve cada uno, dónde encontrarlo en OBS y su versión. Tiene buscador ("blur", "sombra", "audio"...).
+- **Buscar actualizaciones**: revisa GitHub y te avisa si hay versiones nuevas, con un botón para descargar el instalador nuevo. También revisa sola al abrir OBS, como mucho cada 12 horas, y si hay novedades el menú cambia a **NovaFX (2)**. NovaFX nunca instala nada por su cuenta.
 - **Zonas seguras de TikTok**: una fuente con plantillas por dispositivo (Android 20:9 y 19,5:9, iPhone 12 a 17, Pro Max, SE, iPad y tablets Android) que marca en rojo lo que tapa la interfaz de TikTok LIVE (nombre y espectadores arriba, comentarios abajo, botones a la derecha) y en verde la zona libre. En los celulares más angostos que tu live también oscurece los costados que esa pantalla recorta. Se oculta sola mientras transmites, grabas o usas la cámara virtual, así nunca aparece en tu directo.
 
 ## Instalación
@@ -18,8 +18,6 @@ A mano: descarga `novafx-…-windows-x64.zip` desde [Releases](../../releases) y
 2. Menú **NovaFX → Agregar zonas seguras de TikTok**. La fuente queda arriba de todo y bloqueada.
 3. Acomoda tu cámara, el juego y las alertas dentro de la zona verde.
 4. Haz doble clic en la fuente y elige en **Ver como en** el celular de tu público. Las medidas son aproximadas: si quieres afinarlas, elige **Personalizado** y compáralas con una captura de un live desde tu celular.
-
-Para instalar o actualizar desde el **Centro NovaFX**, OBS se cierra un momento: NovaFX pide permiso de administrador, instala y vuelve a abrir OBS. Tus escenas no se pierden.
 
 ## Compilar
 
@@ -47,7 +45,7 @@ xvfb-run ./render-test build_x86_64/novafx.so data zonas.ppm
 
 ### Archivos compartidos con NovaFX Pack
 
-`data/plugins.json` y `data/scripts/*.ps1` son copias de los del repo NovaFX Pack: el Centro NovaFX los usa para revisar versiones e instalar. Si cambias el pack, vuelve a copiarlos aquí.
+`data/plugins.json`, `data/scripts/NovaFX.Common.ps1` y `data/scripts/estado.ps1` son copias de los del repo NovaFX Pack: el Centro NovaFX los usa para mostrar los plugins y revisar versiones. Si cambias el pack, vuelve a copiarlos aquí.
 
 ## Licencia
 

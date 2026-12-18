@@ -279,8 +279,11 @@ function Test-NovaAdmin {
 }
 
 function Wait-NovaObsCerrado {
+    param([switch]$SinVentana)
     $obs = Get-Process -Name 'obs64' -ErrorAction SilentlyContinue
     if (-not $obs) { return }
+    # Sin ventana (instalador .exe) no se puede preguntar: el .exe revisa antes que OBS esté cerrado.
+    if ($SinVentana) { throw 'OBS está abierto. Ciérralo y vuelve a ejecutar el instalador.' }
     Write-Nova 'OBS está abierto. Ciérralo para poder instalar (tus escenas no se pierden).' aviso
     while (Get-Process -Name 'obs64' -ErrorAction SilentlyContinue) {
         Read-Host '   Cuando hayas cerrado OBS, presiona Enter' | Out-Null

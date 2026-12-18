@@ -4,6 +4,7 @@
  */
 #include <QApplication>
 #include <QCheckBox>
+#include <QLineEdit>
 #include <QDir>
 #include <QFile>
 #include <QPalette>
@@ -46,18 +47,20 @@ int main(int argc, char **argv)
 	const QString registro = QDir(tmp.path()).filePath("instalado.json");
 	QFile r(registro);
 	r.open(QIODevice::WriteOnly);
-	r.write("\xEF\xBB\xBF{\"move\":{\"version\":\"3.2.1\"},\"composite-blur\":{\"version\":\"v1.6.1\"},"
-		"\"waveform\":{\"version\":\"v1.9.0\"},\"source-clone\":{\"version\":\"0.2.3\"}}");
+	r.write("\xEF\xBB\xBF{\"move\":{\"version\":\"3.2.2\"},\"composite-blur\":{\"version\":\"v1.6.1\"},"
+		"\"advanced-masks\":{\"version\":\"v1.6.1\"},\"stroke-glow-shadow\":{\"version\":\"v1.6.1\"},"
+		"\"shaderfilter\":{\"version\":\"2.6.1\"},\"waveform\":{\"version\":\"v1.9.0\"},"
+		"\"source-clone\":{\"version\":\"0.2.3\"},\"transition-table\":{\"version\":\"0.3.1\"}}");
 	r.close();
 
 	CentroNovaFX::Config c;
 	c.manifiesto = QString::fromLocal8Bit(argv[1]);
 	c.registro = registro;
 	c.carpetaScripts = tmp.path();
-	c.obsExe = "obs64.exe";
-	c.version = "1.0.0";
+	c.version = "1.2.0";
 	c.urlProyecto = "https://github.com/gonzv10/novafx";
-	c.puedeInstalar = true;
+	c.urlDescarga = "https://github.com/gonzv10/NovaFX-Pack/releases/latest";
+	c.puedeBuscar = true;
 
 	CentroNovaFX centro(c);
 	centro.aplicarEstado(
@@ -65,22 +68,22 @@ int main(int argc, char **argv)
 		"{\"id\":\"composite-blur\",\"version\":\"v1.6.1\"},{\"id\":\"waveform\",\"version\":\"v1.9.1\"},"
 		"{\"id\":\"source-clone\",\"version\":\"0.2.3\"},{\"id\":\"advanced-masks\",\"version\":\"v1.6.1\"},"
 		"{\"id\":\"stroke-glow-shadow\",\"version\":\"v1.6.1\"},{\"id\":\"shaderfilter\",\"version\":\"v1.22\"}]");
-	for (QCheckBox *cb : centro.findChildren<QCheckBox *>()) {
-		const QString id = cb->property("pluginId").toString();
-		if (id == "advanced-masks" || id == "shaderfilter" || id == "waveform")
-			cb->setChecked(true);
-	}
-	centro.resize(980, 640);
+	centro.resize(1060, 720);
 	centro.show();
 	app.processEvents();
 
 	const QString salida = QString::fromLocal8Bit(argv[2]);
-	const char *nombres[] = {"plugins", "actualizaciones", "acerca"};
-	for (int i = 0; i < 3; i++) {
-		centro.mostrarPestana(static_cast<CentroNovaFX::Pestana>(i));
+	auto foto = [&](const char *nombre) {
 		app.processEvents();
-		centro.grab().save(QDir(salida).filePath(QString("centro-%1.png").arg(nombres[i])));
-	}
+		app.processEvents();
+		centro.grab().save(QDir(salida).filePath(QString("centro-%1.png").arg(nombre)));
+	};
+	foto("tarjetas");
+	centro.findChild<QCheckBox *>()->setChecked(true);
+	foto("todos");
+	centro.findChild<QCheckBox *>()->setChecked(false);
+	centro.findChild<QLineEdit *>()->setText("blur");
+	foto("buscar");
 	printf("capturas guardadas en %s\n", argv[2]);
 	return 0;
 }

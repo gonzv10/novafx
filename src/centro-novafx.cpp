@@ -7,22 +7,24 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "centro-novafx.hpp"
 
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
-#include <QListWidget>
-#include <QMessageBox>
+#include <QLineEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
 #include <QStandardPaths>
-#include <QTabWidget>
-#include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 /* ------------------------------------------------------------------------------------------ */
@@ -61,6 +63,7 @@ QVector<PluginNova> nova::leerManifiesto(const QString &ruta, QString *error)
 		p.categoria = o.value("categoria").toString();
 		p.descripcion = o.value("descripcion").toString();
 		p.pesado = o.value("pesado").toBool(false);
+		p.donde = o.value("donde").toString();
 		if (!p.id.isEmpty())
 			lista.append(p);
 	}
@@ -101,12 +104,33 @@ QMap<QString, QString> nova::parsearEstado(const QByteArray &salida, QStringList
 	return res;
 }
 
+bool nova::esMasNueva(const QString &publicada, const QString &instalada)
+{
+	if (publicada.isEmpty() || instalada.isEmpty())
+		return false;
+	/* Compara los números de la versión ("v1.6.10" > "1.6.9"); ignora letras y prefijos. */
+	static const QRegularExpression numeros(QStringLiteral("\\d+"));
+	QList<int> a, b;
+	for (auto it = numeros.globalMatch(publicada); it.hasNext();)
+		a << it.next().captured().toInt();
+	for (auto it = numeros.globalMatch(instalada); it.hasNext();)
+		b << it.next().captured().toInt();
+	if (a.isEmpty() || b.isEmpty())
+		return publicada != instalada;
+	for (int i = 0; i < qMax(a.size(), b.size()); i++) {
+		const int x = i < a.size() ? a[i] : 0;
+		const int y = i < b.size() ? b[i] : 0;
+		if (x != y)
+			return x > y;
+	}
+	return false;
+}
+
 QStringList nova::conActualizacion(const QMap<QString, QString> &instalados, const QMap<QString, QString> &ultimas)
 {
 	QStringList ids;
 	for (auto it = instalados.begin(); it != instalados.end(); ++it) {
-		QString ultima = ultimas.value(it.key());
-		if (!ultima.isEmpty() && ultima != it.value())
+		if (esMasNueva(ultimas.value(it.key()), it.value()))
 			ids.append(it.key());
 	}
 	return ids;
@@ -139,233 +163,204 @@ QProcess *nova::iniciarRevision(const QString &carpetaScripts, QObject *padre)
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Ventana                                                                                    */
+/* Ventana: galería de tarjetas                                                              */
 /* ------------------------------------------------------------------------------------------ */
 
-enum Columna { ColPlugin = 0, ColDescripcion, ColInstalado, ColDisponible };
+static const int COLUMNAS = 3;
 
 CentroNovaFX::CentroNovaFX(const Config &config, QWidget *parent) : QDialog(parent), cfg(config)
 {
 	setWindowTitle(QStringLiteral("Centro NovaFX"));
-	setMinimumSize(820, 520);
-	resize(900, 600);
+	setMinimumSize(900, 560);
+	resize(1000, 680);
+	/* Colores tomados del tema de OBS (palette), así combina con claro y oscuro. */
+	setStyleSheet(QStringLiteral(
+		"QFrame#tarjetaNova { border: 1px solid palette(mid); border-radius: 10px;"
+		"  background: palette(alternate-base); }"
+		"QFrame#tarjetaNova[instalado=\"false\"] { background: transparent; }"
+		"QLabel#nombreNova { font-size: 15px; font-weight: 600; }"
+		"QLabel#categoriaNova, QLabel#dondeNova { color: palette(placeholder-text); }"
+		"QLabel#estadoNova { border-radius: 8px; padding: 2px 8px; font-size: 11px; }"
+		"QLabel#estadoNova[estado=\"instalado\"] { background: rgba(52, 199, 89, 0.18); color: #34C759; }"
+		"QLabel#estadoNova[estado=\"nuevo\"] { background: rgba(255, 179, 64, 0.20); color: #FFB340; }"
+		"QLabel#estadoNova[estado=\"no\"] { background: rgba(128, 128, 128, 0.18); }"
+		"QFrame#avisoNova { border: 1px solid #FFB340; border-radius: 8px; background: rgba(255, 179, 64, 0.10); }"));
 
 	auto *raiz = new QVBoxLayout(this);
-	raiz->setContentsMargins(18, 16, 18, 16);
+	raiz->setContentsMargins(18, 16, 18, 14);
 	raiz->setSpacing(12);
 
-	auto *titulo =
-		new QLabel(QStringLiteral("<span style='font-size:22px; font-weight:600;'>NovaFX</span>"
-					  "&nbsp;&nbsp;<span style='opacity:0.6;'>v%1</span><br>"
-					  "<span style='opacity:0.75;'>Tus plugins de OBS en un solo lugar.</span>")
-				   .arg(cfg.version.toHtmlEscaped()),
-			   this);
+	auto *titulo = new QLabel(QStringLiteral("<span style='font-size:22px; font-weight:600;'>NovaFX</span>"
+						 "&nbsp;&nbsp;<span style='opacity:0.6;'>v%1</span><br>"
+						 "<span style='opacity:0.75;'>Tus plugins de OBS, qué hacen y dónde "
+						 "encontrarlos.</span>")
+					  .arg(cfg.version.toHtmlEscaped()),
+				  this);
 	titulo->setTextFormat(Qt::RichText);
 	raiz->addWidget(titulo);
 
-	tabs = new QTabWidget(this);
-	raiz->addWidget(tabs, 1);
+	/* Aviso de versión nueva: no instala nada, solo lleva a la descarga. */
+	aviso = new QFrame(this);
+	aviso->setObjectName(QStringLiteral("avisoNova"));
+	auto *layAviso = new QHBoxLayout(aviso);
+	textoAviso = new QLabel(aviso);
+	textoAviso->setWordWrap(true);
+	auto *btnDescargar = new QPushButton(QStringLiteral("Descargar la versión nueva"), aviso);
+	layAviso->addWidget(textoAviso, 1);
+	layAviso->addWidget(btnDescargar);
+	connect(btnDescargar, &QPushButton::clicked, this,
+		[this]() { QDesktopServices::openUrl(QUrl(cfg.urlDescarga)); });
+	aviso->hide();
+	raiz->addWidget(aviso);
 
-	construirPestanaPlugins();
-	construirPestanaActualizaciones();
-	construirPestanaAcercaDe();
+	auto *barra = new QHBoxLayout();
+	buscador = new QLineEdit(this);
+	buscador->setPlaceholderText(QStringLiteral("Buscar plugin o efecto (ej. blur, sombra, audio)…"));
+	buscador->setClearButtonEnabled(true);
+	verTodos = new QCheckBox(QStringLiteral("Mostrar también los que no tengo"), this);
+	btnBuscar = new QPushButton(QStringLiteral("Buscar actualizaciones"), this);
+	barra->addWidget(buscador, 1);
+	barra->addWidget(verTodos);
+	barra->addWidget(btnBuscar);
+	raiz->addLayout(barra);
+
+	auto *scroll = new QScrollArea(this);
+	scroll->setWidgetResizable(true);
+	scroll->setFrameShape(QFrame::NoFrame);
+	contenedor = new QWidget(scroll);
+	grilla = new QGridLayout(contenedor);
+	grilla->setSpacing(12);
+	grilla->setContentsMargins(0, 0, 6, 0);
+	for (int c = 0; c < COLUMNAS; c++)
+		grilla->setColumnStretch(c, 1);
+	scroll->setWidget(contenedor);
+	raiz->addWidget(scroll, 1);
+
+	auto *pie = new QHBoxLayout();
+	resumen = new QLabel(this);
+	auto *enlaces = new QLabel(QStringLiteral("<a href='%1'>Página del proyecto</a> · Los efectos son obra de "
+						  "sus autores; NovaFX solo los reúne.")
+					   .arg(cfg.urlProyecto.toHtmlEscaped()),
+				   this);
+	enlaces->setOpenExternalLinks(true);
+	enlaces->setObjectName(QStringLiteral("dondeNova"));
+	pie->addWidget(resumen, 1);
+	pie->addWidget(enlaces);
+	raiz->addLayout(pie);
+
+	connect(buscador, &QLineEdit::textChanged, this, &CentroNovaFX::recargar);
+	connect(verTodos, &QCheckBox::toggled, this, &CentroNovaFX::recargar);
+	connect(btnBuscar, &QPushButton::clicked, this, &CentroNovaFX::buscarActualizaciones);
+	if (!cfg.puedeBuscar) {
+		btnBuscar->setEnabled(false);
+		btnBuscar->setToolTip(QStringLiteral("Disponible en OBS para Windows."));
+	}
 
 	QString error;
 	plugins = nova::leerManifiesto(cfg.manifiesto, &error);
 	instalados = nova::leerRegistro(cfg.registro);
 	instalados.insert(QStringLiteral("novafx"), cfg.version);
-	recargarLista();
+	recargar();
 	if (plugins.isEmpty())
 		resumen->setText(QStringLiteral("No pude leer la lista de plugins: %1").arg(error));
 }
 
-void CentroNovaFX::construirPestanaPlugins()
+QWidget *CentroNovaFX::crearTarjeta(const PluginNova &p)
 {
-	auto *pagina = new QWidget(this);
-	auto *lay = new QVBoxLayout(pagina);
+	const QString inst = instalados.value(p.id);
+	const QString ult = ultimas.value(p.id);
 
-	arbol = new QTreeWidget(pagina);
-	arbol->setColumnCount(4);
-	arbol->setHeaderLabels({QStringLiteral("Plugin"), QStringLiteral("Qué hace"), QStringLiteral("Instalado"),
-				QStringLiteral("Disponible")});
-	arbol->setRootIsDecorated(false);
-	arbol->setAlternatingRowColors(true);
-	arbol->setUniformRowHeights(true);
-	arbol->header()->setStretchLastSection(false);
-	arbol->header()->setSectionResizeMode(ColPlugin, QHeaderView::Fixed);
-	arbol->header()->resizeSection(ColPlugin, 230);
-	arbol->header()->setSectionResizeMode(ColDescripcion, QHeaderView::Stretch);
-	arbol->header()->setSectionResizeMode(ColInstalado, QHeaderView::ResizeToContents);
-	arbol->header()->setSectionResizeMode(ColDisponible, QHeaderView::ResizeToContents);
-	lay->addWidget(arbol, 1);
+	auto *t = new QFrame(contenedor);
+	t->setObjectName(QStringLiteral("tarjetaNova"));
+	t->setProperty("instalado", !inst.isEmpty());
+	t->setMinimumHeight(170);
+	/* La altura crece con el texto (el tema de OBS usa letra más grande que la del sistema). */
+	t->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::MinimumExpanding);
+	auto *lay = new QVBoxLayout(t);
+	lay->setContentsMargins(14, 12, 14, 12);
+	lay->setSpacing(6);
 
-	auto *fila = new QHBoxLayout();
-	resumen = new QLabel(pagina);
-	fila->addWidget(resumen, 1);
-	btnBuscar = new QPushButton(QStringLiteral("Buscar actualizaciones"), pagina);
-	btnInstalar = new QPushButton(QStringLiteral("Instalar o actualizar marcados"), pagina);
-	btnInstalar->setDefault(true);
-	fila->addWidget(btnBuscar);
-	fila->addWidget(btnInstalar);
-	lay->addLayout(fila);
-
-	connect(btnBuscar, &QPushButton::clicked, this, &CentroNovaFX::buscarActualizaciones);
-	connect(btnInstalar, &QPushButton::clicked, this, [this]() {
-		QStringList ids = seleccionados();
-		if (ids.isEmpty()) {
-			QMessageBox::information(this, QStringLiteral("NovaFX"),
-						 QStringLiteral("Marca al menos un plugin en la lista."));
-			return;
-		}
-		instalar(ids, false);
-	});
-
-	tabs->addTab(pagina, QStringLiteral("Plugins"));
-}
-
-void CentroNovaFX::construirPestanaActualizaciones()
-{
-	auto *pagina = new QWidget(this);
-	auto *lay = new QVBoxLayout(pagina);
-	estadoAct = new QLabel(QStringLiteral("Toca «Buscar actualizaciones» para revisar si hay versiones nuevas."),
-			       pagina);
-	estadoAct->setWordWrap(true);
-	lay->addWidget(estadoAct);
-	listaAct = new QListWidget(pagina);
-	lay->addWidget(listaAct, 1);
-	auto *fila = new QHBoxLayout();
-	fila->addStretch(1);
-	btnBuscar2 = new QPushButton(QStringLiteral("Buscar actualizaciones"), pagina);
-	btnActualizarTodo = new QPushButton(QStringLiteral("Actualizar todo"), pagina);
-	btnActualizarTodo->setEnabled(false);
-	fila->addWidget(btnBuscar2);
-	fila->addWidget(btnActualizarTodo);
-	lay->addLayout(fila);
-
-	connect(btnBuscar2, &QPushButton::clicked, this, &CentroNovaFX::buscarActualizaciones);
-	connect(btnActualizarTodo, &QPushButton::clicked, this, [this]() { instalar({}, true); });
-
-	tabs->addTab(pagina, QStringLiteral("Actualizaciones"));
-}
-
-void CentroNovaFX::construirPestanaAcercaDe()
-{
-	auto *pagina = new QWidget(this);
-	auto *lay = new QVBoxLayout(pagina);
-	auto *texto = new QLabel(pagina);
-	texto->setTextFormat(Qt::RichText);
-	texto->setOpenExternalLinks(true);
-	texto->setWordWrap(true);
-	texto->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-	texto->setText(
-		QStringLiteral("<p><b>NovaFX %1</b>: los mejores plugins gratis de OBS, en un solo lugar.</p>"
-			       "<p>NovaFX no copia los plugins de otros: cada uno se descarga desde la página "
-			       "oficial de su autor. Todo el mérito de esos efectos es de ellos.</p>"
-			       "<p><b>Incluye:</b> la fuente <i>Zonas seguras de TikTok</i>, que marca lo que tapa "
-			       "la interfaz de TikTok LIVE. Agrégala desde <i>NovaFX → Agregar zonas seguras de "
-			       "TikTok</i>.</p>"
-			       "<p><a href='%2'>Página del proyecto</a> · Licencia GPL-2.0</p>"
-			       "<p style='opacity:0.6;'>Proyecto independiente, sin relación con OBS Project ni con "
-			       "los autores de los plugins.</p>")
-			.arg(cfg.version.toHtmlEscaped(), cfg.urlProyecto.toHtmlEscaped()));
-	lay->addWidget(texto, 1);
-	tabs->addTab(pagina, QStringLiteral("Acerca de"));
-}
-
-void CentroNovaFX::recargarLista()
-{
-	QStringList marcados = seleccionados();
-	arbol->clear();
-	QMap<QString, QTreeWidgetItem *> categorias;
-	int nInstalados = 0, nActualizables = 0;
-	QFont negrita = arbol->font();
-	negrita.setBold(true);
-
-	for (const PluginNova &p : plugins) {
-		QTreeWidgetItem *cat = categorias.value(p.categoria);
-		if (!cat) {
-			cat = new QTreeWidgetItem(arbol);
-			cat->setText(ColPlugin, p.categoria);
-			cat->setFont(ColPlugin, negrita);
-			cat->setFlags(Qt::ItemIsEnabled);
-			cat->setFirstColumnSpanned(true);
-			categorias.insert(p.categoria, cat);
-		}
-		auto *it = new QTreeWidgetItem(cat);
-		it->setData(ColPlugin, Qt::UserRole, p.id);
-		it->setText(ColDescripcion, p.descripcion);
-		it->setToolTip(ColDescripcion, p.descripcion);
-		it->setToolTip(ColPlugin, QStringLiteral("https://github.com/%1").arg(p.repo));
-
-		const QString inst = instalados.value(p.id);
-		const QString ult = ultimas.value(p.id);
-		it->setText(ColInstalado, inst.isEmpty() ? QStringLiteral("—") : inst);
-		if (!inst.isEmpty())
-			nInstalados++;
-
-		if (ult.isEmpty()) {
-			it->setText(ColDisponible, QStringLiteral("—"));
-		} else if (inst.isEmpty()) {
-			it->setText(ColDisponible, ult);
-		} else if (ult != inst) {
-			it->setText(ColDisponible, QStringLiteral("%1  · nueva").arg(ult));
-			it->setForeground(ColDisponible, QColor(0x34, 0xC7, 0x59));
-			nActualizables++;
-		} else {
-			it->setText(ColDisponible, QStringLiteral("al día"));
-		}
-
-		/* Casilla real (QCheckBox) para que el tema de OBS la dibuje bien. */
-		auto *casilla = new QCheckBox(p.nombre);
-		casilla->setChecked(marcados.contains(p.id));
-		casilla->setProperty("pluginId", p.id);
-		connect(casilla, &QCheckBox::toggled, this, [this]() {
-			const int n = seleccionados().size();
-			btnInstalar->setText(n == 0 ? QStringLiteral("Instalar o actualizar marcados")
-						    : QStringLiteral("Instalar o actualizar (%1)").arg(n));
-		});
-		arbol->setItemWidget(it, ColPlugin, casilla);
-		it->setFlags(Qt::ItemIsEnabled);
-		if (p.pesado)
-			it->setText(ColDescripcion, p.descripcion + QStringLiteral("  (pesado)"));
+	auto *arriba = new QHBoxLayout();
+	auto *nombre = new QLabel(p.nombre, t);
+	nombre->setObjectName(QStringLiteral("nombreNova"));
+	auto *estado = new QLabel(t);
+	estado->setObjectName(QStringLiteral("estadoNova"));
+	if (inst.isEmpty()) {
+		estado->setText(QStringLiteral("No instalado"));
+		estado->setProperty("estado", "no");
+	} else if (nova::esMasNueva(ult, inst)) {
+		estado->setText(QStringLiteral("Nueva: %1").arg(ult));
+		estado->setProperty("estado", "nuevo");
+	} else {
+		estado->setText(QStringLiteral("✓ %1").arg(inst));
+		estado->setProperty("estado", "instalado");
 	}
-	arbol->expandAll();
+	arriba->addWidget(nombre, 1);
+	arriba->addWidget(estado, 0, Qt::AlignTop);
+	lay->addLayout(arriba);
 
-	QString txt = QStringLiteral("%1 plugins · %2 instalados").arg(plugins.size()).arg(nInstalados);
-	if (!ultimas.isEmpty())
-		txt += nActualizables ? QStringLiteral(" · %1 con actualización").arg(nActualizables)
-				      : QStringLiteral(" · todo al día");
-	resumen->setText(txt);
+	auto *categoria = new QLabel(p.categoria, t);
+	categoria->setObjectName(QStringLiteral("categoriaNova"));
+	lay->addWidget(categoria);
 
-	if (!cfg.puedeInstalar) {
-		const QString motivo = QStringLiteral("Disponible solo en OBS para Windows.");
-		for (QPushButton *b : {btnBuscar, btnInstalar, btnBuscar2, btnActualizarTodo}) {
-			b->setEnabled(false);
-			b->setToolTip(motivo);
+	auto *desc = new QLabel(p.descripcion, t);
+	desc->setWordWrap(true);
+	desc->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+	lay->addWidget(desc, 1);
+
+	if (!p.donde.isEmpty()) {
+		auto *donde = new QLabel(QStringLiteral("<b>Dónde:</b> %1").arg(p.donde.toHtmlEscaped()), t);
+		donde->setObjectName(QStringLiteral("dondeNova"));
+		donde->setWordWrap(true);
+		donde->setTextFormat(Qt::RichText);
+		lay->addWidget(donde);
+	}
+
+	auto *enlace = new QLabel(
+		QStringLiteral("<a href='https://github.com/%1'>Página del plugin</a>").arg(p.repo.toHtmlEscaped()), t);
+	enlace->setOpenExternalLinks(true);
+	lay->addWidget(enlace);
+	return t;
+}
+
+void CentroNovaFX::recargar()
+{
+	/* Vacía la grilla. */
+	while (QLayoutItem *it = grilla->takeAt(0)) {
+		if (QWidget *w = it->widget()) {
+			w->hide();
+			w->deleteLater();
+		}
+		delete it;
+	}
+
+	const QString filtro = buscador->text().trimmed();
+	int n = 0, nInstalados = 0;
+	/* Primero los instalados, después el resto (si se pidió verlos). */
+	for (int pasada = 0; pasada < 2; pasada++) {
+		for (const PluginNova &p : plugins) {
+			const bool inst = instalados.contains(p.id);
+			if (pasada == 0)
+				nInstalados += inst ? 1 : 0;
+			if ((pasada == 0) != inst)
+				continue;
+			if (!inst && !verTodos->isChecked())
+				continue;
+			if (!filtro.isEmpty() && !p.nombre.contains(filtro, Qt::CaseInsensitive) &&
+			    !p.descripcion.contains(filtro, Qt::CaseInsensitive) &&
+			    !p.categoria.contains(filtro, Qt::CaseInsensitive))
+				continue;
+			grilla->addWidget(crearTarjeta(p), n / COLUMNAS, n % COLUMNAS);
+			n++;
 		}
 	}
-}
+	for (int f = 0; f <= n / COLUMNAS + 1; f++)
+		grilla->setRowStretch(f, 0);
+	grilla->setRowStretch(n / COLUMNAS + 1, 1);
+	grilla->setAlignment(Qt::AlignTop);
 
-QStringList CentroNovaFX::seleccionados() const
-{
-	QStringList ids;
-	if (!arbol)
-		return ids;
-	for (int c = 0; c < arbol->topLevelItemCount(); c++) {
-		QTreeWidgetItem *cat = arbol->topLevelItem(c);
-		for (int i = 0; i < cat->childCount(); i++) {
-			QTreeWidgetItem *it = cat->child(i);
-			auto *casilla = qobject_cast<QCheckBox *>(arbol->itemWidget(it, ColPlugin));
-			if (casilla && casilla->isChecked())
-				ids.append(it->data(ColPlugin, Qt::UserRole).toString());
-		}
-	}
-	return ids;
-}
-
-void CentroNovaFX::mostrarPestana(Pestana p)
-{
-	tabs->setCurrentIndex(static_cast<int>(p));
+	resumen->setText(n == 0 ? QStringLiteral("No hay plugins que coincidan con «%1».").arg(filtro)
+				: QStringLiteral("%1 de %2 plugins instalados").arg(nInstalados).arg(plugins.size()));
 }
 
 void CentroNovaFX::buscarActualizaciones()
@@ -374,122 +369,51 @@ void CentroNovaFX::buscarActualizaciones()
 		return;
 	proceso = nova::iniciarRevision(cfg.carpetaScripts, this);
 	if (!proceso) {
-		estadoAct->setText(QStringLiteral("No pude buscar actualizaciones en este sistema."));
+		resumen->setText(QStringLiteral("No pude buscar actualizaciones en este sistema."));
 		return;
 	}
-	for (QPushButton *b : {btnBuscar, btnBuscar2})
-		b->setEnabled(false);
-	estadoAct->setText(QStringLiteral("Buscando versiones nuevas en GitHub…"));
-	resumen->setText(QStringLiteral("Buscando versiones nuevas en GitHub…"));
+	btnBuscar->setEnabled(false);
+	btnBuscar->setText(QStringLiteral("Buscando…"));
 
-	connect(proceso, &QProcess::finished, this, [this](int codigo, QProcess::ExitStatus) {
+	connect(proceso, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
 		QByteArray salida = proceso->readAllStandardOutput();
-		QByteArray errores = proceso->readAllStandardError();
 		proceso->deleteLater();
 		proceso = nullptr;
-		for (QPushButton *b : {btnBuscar, btnBuscar2})
-			b->setEnabled(true);
-		if (codigo != 0 && salida.indexOf('[') < 0) {
-			estadoAct->setText(QStringLiteral("No se pudo revisar: %1")
-						   .arg(QString::fromLocal8Bit(errores).trimmed().left(300)));
-			recargarLista();
-			return;
-		}
+		btnBuscar->setEnabled(true);
+		btnBuscar->setText(QStringLiteral("Buscar actualizaciones"));
 		aplicarEstado(salida);
 	});
 	connect(proceso, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
 		if (!proceso)
 			return;
-		estadoAct->setText(QStringLiteral("No se pudo abrir PowerShell para revisar."));
-		for (QPushButton *b : {btnBuscar, btnBuscar2})
-			b->setEnabled(true);
+		btnBuscar->setEnabled(true);
+		btnBuscar->setText(QStringLiteral("Buscar actualizaciones"));
+		resumen->setText(QStringLiteral("No se pudo revisar si hay versiones nuevas."));
 	});
 }
 
 void CentroNovaFX::aplicarEstado(const QByteArray &salida)
 {
-	QStringList errores;
-	ultimas = nova::parsearEstado(salida, &errores);
+	ultimas = nova::parsearEstado(salida);
 	instalados = nova::leerRegistro(cfg.registro);
 	instalados.insert(QStringLiteral("novafx"), cfg.version);
 
-	QStringList ids = nova::conActualizacion(instalados, ultimas);
-	listaAct->clear();
-	for (const QString &id : ids) {
-		QString nombre = id;
+	const QStringList ids = nova::conActualizacion(instalados, ultimas);
+	if (ids.isEmpty()) {
+		aviso->hide();
+		if (!ultimas.isEmpty())
+			btnBuscar->setText(QStringLiteral("Todo al día ✓"));
+	} else {
+		QStringList nombres;
 		for (const PluginNova &p : plugins)
-			if (p.id == id)
-				nombre = p.nombre;
-		listaAct->addItem(
-			QStringLiteral("%1:  %2  →  %3").arg(nombre, instalados.value(id), ultimas.value(id)));
+			if (ids.contains(p.id))
+				nombres << p.nombre;
+		textoAviso->setText(QStringLiteral("<b>Hay %1 versión(es) nueva(s):</b> %2.<br>Descarga e instala la "
+						   "última versión de NovaFX Pack para actualizarlos.")
+					    .arg(ids.size())
+					    .arg(nombres.join(QStringLiteral(", ")).toHtmlEscaped()));
+		aviso->show();
 	}
-	if (ids.isEmpty())
-		estadoAct->setText(ultimas.isEmpty() ? QStringLiteral("No se pudo leer ninguna versión desde GitHub.")
-						     : QStringLiteral("Todo está al día."));
-	else
-		estadoAct->setText(QStringLiteral("Hay %1 actualización(es) disponible(s).").arg(ids.size()));
-	if (!errores.isEmpty())
-		estadoAct->setText(estadoAct->text() + QStringLiteral("\nAvisos: ") +
-				   errores.join(QStringLiteral("; ")));
-	btnActualizarTodo->setEnabled(cfg.puedeInstalar && !ids.isEmpty());
-	recargarLista();
+	recargar();
 	emit actualizacionesEncontradas(ids.size());
-}
-
-static bool copiarCarpeta(const QString &origen, const QString &destino)
-{
-	QDir().mkpath(destino);
-	for (const QFileInfo &fi : QDir(origen).entryInfoList(QDir::Files)) {
-		QString final = QDir(destino).filePath(fi.fileName());
-		QFile::remove(final);
-		if (!QFile::copy(fi.absoluteFilePath(), final))
-			return false;
-	}
-	return true;
-}
-
-void CentroNovaFX::instalar(const QStringList &ids, bool actualizarTodo)
-{
-	if (!cfg.puedeInstalar)
-		return;
-	QString detalle = actualizarTodo ? QStringLiteral("todos los plugins con versión nueva")
-					 : QStringLiteral("%1 plugin(s)").arg(ids.size());
-	auto r = QMessageBox::question(
-		this, QStringLiteral("Instalar con NovaFX"),
-		QStringLiteral("Para instalar %1, OBS tiene que cerrarse un momento.\n\n"
-			       "NovaFX va a cerrar OBS, pedir permiso de administrador, instalar y volver a "
-			       "abrir OBS. Tus escenas no se pierden.\n\n¿Continuar?")
-			.arg(detalle));
-	if (r != QMessageBox::Yes)
-		return;
-
-	/* Copia los scripts a una carpeta temporal: así se pueden actualizar los archivos de NovaFX
-	 * mientras el instalador corre. */
-	QString temp = QDir(QDir::tempPath()).filePath(QStringLiteral("NovaFX-instalador"));
-	QDir(temp).removeRecursively();
-	bool ok = copiarCarpeta(cfg.carpetaScripts, QDir(temp).filePath(QStringLiteral("scripts"))) &&
-		  QFile::copy(cfg.manifiesto, QDir(temp).filePath(QStringLiteral("plugins.json")));
-	if (!ok) {
-		QMessageBox::warning(this, QStringLiteral("NovaFX"),
-				     QStringLiteral("No pude preparar el instalador en %1.").arg(temp));
-		return;
-	}
-
-	QStringList args = {"-NoProfile",
-			    "-ExecutionPolicy",
-			    "Bypass",
-			    "-File",
-			    QDir(temp).filePath(QStringLiteral("scripts/actualizar.ps1")),
-			    "-ObsExe",
-			    cfg.obsExe};
-	if (actualizarTodo)
-		args << "-Actualizar";
-	else
-		args << "-Plugins" << ids.join(',');
-
-	if (!QProcess::startDetached(QStringLiteral("powershell.exe"), args)) {
-		QMessageBox::warning(this, QStringLiteral("NovaFX"), QStringLiteral("No pude abrir el instalador."));
-		return;
-	}
-	emit cerrarObsSolicitado();
 }

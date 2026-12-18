@@ -31,6 +31,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 /* Repositorio del proyecto en GitHub. */
 #define NOVAFX_URL "https://github.com/gonzv10/novafx"
+#define NOVAFX_DESCARGA "https://github.com/gonzv10/NovaFX-Pack/releases/latest"
 #define HORAS_ENTRE_REVISIONES 12
 
 static QPointer<QMenu> menu_nova;
@@ -55,35 +56,29 @@ static void marcar_actualizaciones(int n)
 	if (!menu_nova || !accion_act)
 		return;
 	menu_nova->setTitle(n > 0 ? QStringLiteral("NovaFX (%1)").arg(n) : QStringLiteral("NovaFX"));
-	accion_act->setText(n > 0 ? QStringLiteral("Hay %1 actualización(es): ver…").arg(n)
+	accion_act->setText(n > 0 ? QStringLiteral("Hay %1 versión(es) nueva(s): ver…").arg(n)
 				  : QStringLiteral("Buscar actualizaciones…"));
 }
 
-static CentroNovaFX *abrir_centro(CentroNovaFX::Pestana pestana)
+static CentroNovaFX *abrir_centro()
 {
 	if (!centro) {
 		CentroNovaFX::Config c;
 		c.manifiesto = ruta_datos("plugins.json");
 		c.carpetaScripts = ruta_datos("scripts");
 		c.registro = nova::rutaRegistro();
-		c.obsExe = QCoreApplication::applicationFilePath();
 		c.version = QString::fromUtf8(PLUGIN_VERSION);
 		c.urlProyecto = QStringLiteral(NOVAFX_URL);
+		c.urlDescarga = QStringLiteral(NOVAFX_DESCARGA);
 #ifdef _WIN32
-		c.puedeInstalar = true;
+		c.puedeBuscar = true;
 #else
-		c.puedeInstalar = false;
+		c.puedeBuscar = false;
 #endif
-		QMainWindow *main = ventana_obs();
-		centro = new CentroNovaFX(c, main);
+		centro = new CentroNovaFX(c, ventana_obs());
 		centro->setAttribute(Qt::WA_DeleteOnClose);
 		QObject::connect(centro, &CentroNovaFX::actualizacionesEncontradas, centro, marcar_actualizaciones);
-		QObject::connect(centro, &CentroNovaFX::cerrarObsSolicitado, main, [main]() {
-			/* Cierre normal de OBS: guarda escenas y configuración como siempre. */
-			QMetaObject::invokeMethod(main, "close", Qt::QueuedConnection);
-		});
 	}
-	centro->mostrarPestana(pestana);
 	centro->show();
 	centro->raise();
 	centro->activateWindow();
@@ -180,12 +175,12 @@ static void crear_menu()
 	QMenuBar *barra = main->menuBar();
 	menu_nova = new QMenu(QStringLiteral("NovaFX"), barra);
 
-	QAction *a = menu_nova->addAction(QStringLiteral("Centro NovaFX…"));
-	QObject::connect(a, &QAction::triggered, []() { abrir_centro(CentroNovaFX::Plugins); });
+	QAction *a = menu_nova->addAction(QStringLiteral("Mis plugins (Centro NovaFX)…"));
+	QObject::connect(a, &QAction::triggered, []() { abrir_centro(); });
 
 	accion_act = menu_nova->addAction(QStringLiteral("Buscar actualizaciones…"));
 	QObject::connect(accion_act, &QAction::triggered, []() {
-		CentroNovaFX *c = abrir_centro(CentroNovaFX::Actualizaciones);
+		CentroNovaFX *c = abrir_centro();
 		c->buscarActualizaciones();
 	});
 
@@ -197,7 +192,16 @@ static void crear_menu()
 	a = menu_nova->addAction(QStringLiteral("Página del proyecto"));
 	QObject::connect(a, &QAction::triggered, []() { QDesktopServices::openUrl(QUrl(QStringLiteral(NOVAFX_URL))); });
 	a = menu_nova->addAction(QStringLiteral("Acerca de NovaFX"));
-	QObject::connect(a, &QAction::triggered, []() { abrir_centro(CentroNovaFX::AcercaDe); });
+	QObject::connect(a, &QAction::triggered, []() {
+		QMessageBox::about(ventana_obs(), QStringLiteral("Acerca de NovaFX"),
+				   QStringLiteral(
+					   "<b>NovaFX %1</b><br>Los mejores plugins gratis de OBS en un solo lugar."
+					   "<br><br>Cada plugin se descarga desde la página oficial de su autor; "
+					   "todo el mérito de esos efectos es de ellos.<br><br>"
+					   "<a href='%2'>Página del proyecto</a> · Licencia GPL-2.0<br>"
+					   "Proyecto independiente, sin relación con OBS Project.")
+					   .arg(QString::fromUtf8(PLUGIN_VERSION), QStringLiteral(NOVAFX_URL)));
+	});
 
 	/* Va justo antes del menú Ayuda, que es el último de la barra. */
 	QList<QAction *> acciones = barra->actions();
