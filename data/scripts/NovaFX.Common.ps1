@@ -36,8 +36,48 @@ function Get-NovaManifest {
     return $m
 }
 
-function Get-NovaRelease {
-    <# Devuelve la release (la última, o la del tag fijado en el manifiesto) desde la API de GitHub. #>
+function Get-NovaUrlFinal {
+    <# URL final después de seguir redirecciones (funciona en PowerShell 5.1 y 7). #>
+    param([Parameter(Mandatory)]$Respuesta)
+    $br = $Respuesta.BaseResponse
+    if ($br.PSObject.Properties['ResponseUri'] -and $br.ResponseUri) { return $br.ResponseUri.AbsoluteUri }
+    if ($br.PSObject.Properties['RequestMessage'] -and $br.RequestMessage) { return $br.RequestMessage.RequestUri.AbsoluteUri }
+    return $null
+}
+
+function Get-NovaReleaseWeb {
+    <#
+      Lee la release desde las páginas normales de GitHub (sin la API, que limita a 60 consultas
+      por hora y por conexión). /releases/latest redirige a /releases/tag/<tag>, y
+      /releases/expanded_assets/<tag> lista los archivos de esa versión.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [string]$Tag
+    )
+    $web = if ($env:NOVAFX_WEB_BASE) { $env:NOVAFX_WEB_BASE.TrimEnd('/') } else { 'https://github.com' }
+    $headers = @{ 'User-Agent' = 'NovaFX-Pack' }
+    if (-not $Tag) {
+        $r = Invoke-WebRequest -Uri "$web/$Repo/releases/latest" -Headers $headers -UseBasicParsing -ErrorAction Stop
+        $final = Get-NovaUrlFinal -Respuesta $r
+        if (-not $final -or $final -notmatch '/releases/tag/([^/?#]+)') { throw "No encontré la última versión de $Repo" }
+        $Tag = [Uri]::UnescapeDataString($Matches[1])
+    }
+    $lista = Invoke-WebRequest -Uri "$web/$Repo/releases/expanded_assets/$([Uri]::EscapeDataString($Tag))" -Headers $headers -UseBasicParsing -ErrorAction Stop
+    $assets = New-Object System.Collections.Generic.List[object]
+    $vistos = @{}
+    foreach ($m in [regex]::Matches([string]$lista.Content, 'href="(?:https://github\.com)?(/[^"/]+/[^"/]+/releases/download/[^"]+)"', 'IgnoreCase')) {
+        $href = $m.Groups[1].Value -replace '&amp;', '&'
+        $nombre = [Uri]::UnescapeDataString(($href -split '/')[-1])
+        if ($vistos.ContainsKey($nombre)) { continue }
+        $vistos[$nombre] = $true
+        $assets.Add([pscustomobject]@{ name = $nombre; size = 0; browser_download_url = "$web$href" })
+    }
+    return [pscustomobject]@{ tag_name = $Tag; assets = $assets.ToArray() }
+}
+
+function Get-NovaReleaseApi {
+    <# Respaldo: la API de GitHub (60 consultas por hora sin cuenta, o más con GITHUB_TOKEN). #>
     param(
         [Parameter(Mandatory)][string]$Repo,
         [string]$Tag
@@ -60,6 +100,22 @@ function Get-NovaRelease {
         }
         throw "No pude leer la release de $Repo : $($_.Exception.Message)"
     }
+}
+
+function Get-NovaRelease {
+    <# Última release (o la del tag fijado). Primero las páginas web de GitHub; si fallan, la API. #>
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [string]$Tag
+    )
+    # Con GITHUB_TOKEN (GitHub Actions) la API es confiable y no tiene problema de límite.
+    if (-not $env:GITHUB_TOKEN -and -not $env:NOVAFX_SOLO_API) {
+        try {
+            $r = Get-NovaReleaseWeb -Repo $Repo -Tag $Tag
+            if (@($r.assets).Count -gt 0) { return $r }
+        } catch { }
+    }
+    return Get-NovaReleaseApi -Repo $Repo -Tag $Tag
 }
 
 function Get-NovaAssetScore {
